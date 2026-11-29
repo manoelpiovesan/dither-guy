@@ -24,6 +24,10 @@ METHOD_GROUPS = {
     "Stochastic": [
         "Blue-Noise Mask",
     ],
+    "ASCII Art": [
+        "ASCII Standard", "ASCII Dense", "ASCII Minimal",
+        "ASCII Blocks", "ASCII Full-Color",
+    ],
 }
 METHODS: list[str] = [m for ms in METHOD_GROUPS.values() for m in ms]
 

@@ -28,6 +28,20 @@
 
 The project focuses on providing a simple and straightforward tool for applying dithering to images and videos, preserving a controlled and retro visual aesthetic.
 
+## ASCII Art mode
+
+Besides the classic dithering algorithms, Dither Guy includes a real ASCII-art renderer that replaces each cell with a character (` `, `.`, `:`, `+`, `*`, `#`, `%`, `@`, …) chosen by its luminance. It works for images, video preview and video/GIF export.
+
+Select one of the **ASCII Art** entries in the *Algorithm* dropdown:
+
+* **ASCII Standard** — classic 10-character ramp
+* **ASCII Dense** — ~70-character ramp for finer tonal detail
+* **ASCII Minimal** — short 6-character ramp
+* **ASCII Blocks** — Unicode shade blocks (`░ ▒ ▓ █`)
+* **ASCII Full-Color** — standard ramp tinted with the original cell colours
+
+Controls behave as usual: **Pixel Size** sets the character cell size, **Threshold** biases the luminance mapping, the **Colour** picker tints the glyphs when the *B&W* palette is active, and any other **Palette** tints each glyph with its nearest palette colour. ;3
+
 # Preview
 
 
