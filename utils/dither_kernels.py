@@ -840,12 +840,16 @@ def apply_dither(
     # -- ASCII-art path --
     if method in ASCII_METHODS:
         # Pixel Size slider drives the glyph cell size (x2 so glyphs stay legible).
-        cell = max(6, effective_pixel * 2)
+        # For video the cell is sized at the 720p reference and then scaled, so
+        # the proxy preview and the full-resolution export share the same grid.
+        cell = (pixel_size if is_video else effective_pixel) * 2
         result = render_ascii(
             img, method, cell,
             threshold=float(threshold),
             palette=None if is_bw else palette,
             fg=replace_color,
+            # Never shrink: sources under 720p are previewed at their own size.
+            scale=max(1.0, video_scale) if is_video else 1.0,
         )
         if glow_radius > 0 and glow_intensity > 0:
             result = apply_glow(result, glow_radius, glow_intensity)

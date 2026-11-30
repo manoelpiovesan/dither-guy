@@ -37,6 +37,18 @@ ASCII_METHODS: list[str] = list(ASCII_CHARSETS)
 
 _LUMA = np.array([0.299, 0.587, 0.114], dtype=np.float32)
 
+# Palette entries whose brightest channel is below this are too dark to be
+# readable on the black background.
+_MIN_TINT_VALUE = 64
+
+# Shade blocks are drawn procedurally: which pixels of a 2x2 tile are inked.
+_BLOCK_PATTERNS: dict[str, tuple] = {
+    "\u2591": ((1, 0), (0, 0)),
+    "\u2592": ((1, 0), (0, 1)),
+    "\u2593": ((1, 1), (0, 1)),
+    "\u2588": ((1, 1), (1, 1)),
+}
+
 _FONT_CANDIDATES = (
     "consola.ttf",               # Windows (Consolas)
     "cour.ttf",                  # Windows (Courier New)
@@ -53,15 +65,30 @@ def _load_font(size: int) -> ImageFont.ImageFont:
             return ImageFont.truetype(name, size)
         except Exception:
             continue
-    return ImageFont.load_default()
+    try:
+        return ImageFont.load_default(size=size)
+    except TypeError:                # Pillow < 10.1 has no size argument
+        return ImageFont.load_default()
 
 
-def _cell_geometry(cell: int) -> tuple[int, int]:
+def _cell_geometry(cell: int, scale: float = 1.0) -> tuple[int, int]:
     """Cell width/height in pixels. Monospace glyphs are ~0.6x as wide
-    as tall, so narrower cells give an authentic text-grid density."""
+    as tall, so narrower cells give an authentic text-grid density.
+
+    *scale* is applied after the minimum size and the aspect ratio, so a
+    scaled-up frame keeps (nearly) the same character grid."""
     cell_h = max(6, int(cell))
     cell_w = max(4, round(cell_h * 0.6))
-    return cell_w, cell_h
+    return max(1, round(cell_w * scale)), max(1, round(cell_h * scale))
+
+
+def _block_glyph(ch: str, cell_w: int, cell_h: int) -> np.ndarray:
+    """Shade block filling the whole cell, independent of any font."""
+    dot = max(1, cell_h // 8)
+    ys = (np.arange(cell_h) // dot) % 2
+    xs = (np.arange(cell_w) // dot) % 2
+    pattern = np.asarray(_BLOCK_PATTERNS[ch], dtype=np.uint8)
+    return pattern[ys[:, None], xs[None, :]] * 255
 
 
 @lru_cache(maxsize=32)
@@ -75,6 +102,9 @@ def _glyph_atlas(charset: str, cell_w: int, cell_h: int) -> np.ndarray:
     font = _load_font(cell_h)
     atlas = np.zeros((len(charset), cell_h, cell_w), dtype=np.uint8)
     for i, ch in enumerate(charset):
+        if ch in _BLOCK_PATTERNS:
+            atlas[i] = _block_glyph(ch, cell_w, cell_h)
+            continue
         img = Image.new("L", (cell_w, cell_h), 0)
         draw = ImageDraw.Draw(img)
         try:
@@ -92,10 +122,21 @@ def _glyph_atlas(charset: str, cell_w: int, cell_h: int) -> np.ndarray:
     return atlas[order]
 
 
-def _nearest_palette_colors(cells: np.ndarray, palette: list[tuple]) -> np.ndarray:
-    """Per-cell nearest palette colour. cells: (gh, gw, 3) uint8 -> uint8."""
+def _tint_colors(cells: np.ndarray, palette: list[tuple]) -> np.ndarray:
+    """Per-cell palette colour matched by hue. cells: (gh, gw, 3) uint8.
+
+    The glyph already encodes luminance, so each cell is brought to full
+    brightness before matching and near-black entries are skipped;
+    otherwise dark and mid tones would be drawn black on black.
+    """
     pal = np.asarray(palette, dtype=np.float32)          # (k, 3)
-    dist = ((cells.astype(np.float32)[..., None, :] - pal[None, None]) ** 2).sum(-1)
+    visible = pal[pal.max(axis=1) >= _MIN_TINT_VALUE]
+    if len(visible):
+        pal = visible
+    rgb = cells.astype(np.float32)
+    peak = rgb.max(axis=-1, keepdims=True)
+    bright = np.where(peak > 0, rgb * (255.0 / np.maximum(peak, 1.0)), 255.0)
+    dist = ((bright[..., None, :] - pal[None, None]) ** 2).sum(-1)
     return pal[dist.argmin(-1)].astype(np.uint8)         # (gh, gw, 3)
 
 
@@ -106,17 +147,20 @@ def render_ascii(
     threshold: float = 128.0,
     palette: Optional[list[tuple]] = None,
     fg: tuple = (255, 255, 255),
+    scale: float = 1.0,
 ) -> Image.Image:
     """Render *img* as ASCII art on a black background.
 
     cell       -- nominal cell height in pixels (width derived from it)
     threshold  -- 0-255 luminance bias; >128 darkens, <128 brightens
-    palette    -- when given, glyphs are tinted with the nearest palette
-                  colour of each cell; otherwise the flat *fg* colour is
-                  used ("ASCII Full-Color" keeps original cell colours)
+    palette    -- when given, glyphs are tinted with the palette colour
+                  closest in hue to each cell; otherwise the flat *fg*
+                  colour is used ("ASCII Full-Color" keeps original cell
+                  colours)
+    scale      -- resolution factor applied to the cell (video export)
     """
     charset = ASCII_CHARSETS.get(method, ASCII_CHARSETS["ASCII Standard"])
-    cell_w, cell_h = _cell_geometry(cell)
+    cell_w, cell_h = _cell_geometry(cell, scale)
     atlas = _glyph_atlas(charset, cell_w, cell_h)
 
     rgb = img.convert("RGB")
@@ -136,7 +180,7 @@ def render_ascii(
     if method in _FULL_COLOR_METHODS:
         cols = small
     elif palette is not None:
-        cols = _nearest_palette_colors(small, palette)
+        cols = _tint_colors(small, palette)
     else:
         cols = None
 
@@ -147,6 +191,6 @@ def render_ascii(
         out = lut[alpha]
     else:
         col_big = np.repeat(np.repeat(cols, cell_h, axis=0), cell_w, axis=1)
-        out = ((alpha[..., None].astype(np.uint16) * col_big) >> 8).astype(np.uint8)
+        out = ((alpha[..., None].astype(np.uint16) * col_big) // 255).astype(np.uint8)
 
     return Image.fromarray(out)
