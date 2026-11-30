@@ -7,7 +7,6 @@ from PIL import Image, ImageFilter, ImageEnhance
 
 from .matrices import tile, ORDERED_MATRICES, _DOT_CLASS, _BAYER_4x4
 from .palettes import PALETTES
-from .ascii_art import ASCII_METHODS, render_ascii
 from .gpu_kernels import (
     GPU_BACKEND,
     gpu_ordered_dither,
@@ -836,28 +835,6 @@ def apply_dither(
         GPU_BACKEND == "cuda" and
         img.width * img.height > USE_GPU_THRESHOLD
     )
-
-    # -- ASCII-art path --
-    if method in ASCII_METHODS:
-        # Pixel Size slider drives the glyph cell size (x2 so glyphs stay legible).
-        # For video the cell is sized at the 720p reference and then scaled, so
-        # the proxy preview and the full-resolution export share the same grid.
-        cell = (pixel_size if is_video else effective_pixel) * 2
-        result = render_ascii(
-            img, method, cell,
-            threshold=float(threshold),
-            palette=None if is_bw else palette,
-            fg=replace_color,
-            # Never shrink: sources under 720p are previewed at their own size.
-            scale=max(1.0, video_scale) if is_video else 1.0,
-        )
-        if glow_radius > 0 and glow_intensity > 0:
-            result = apply_glow(result, glow_radius, glow_intensity)
-        if post_denoise:
-            result = _apply_denoise(result, post_denoise)
-        if post_smooth:
-            result = _apply_smooth(result, post_smooth)
-        return result
 
     if not is_bw:
         rgb = img.convert("RGB")
