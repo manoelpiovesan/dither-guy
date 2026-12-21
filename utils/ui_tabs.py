@@ -1115,33 +1115,6 @@ class VideoTab(QWidget):
         except Exception as exc:
             self.status_message.emit(f"frame error: {exc}")
 
-    def cleanup(self) -> None:
-        self.is_playing = False
-        if getattr(self, '_play_timer', None) and self._play_timer.isActive():
-            self._play_timer.stop()
-        if getattr(self, '_frame_worker', None) and self._frame_worker.isRunning():
-            self._frame_worker.stop()
-            self._frame_worker.wait()
-        if getattr(self, 'export_worker', None) and self.export_worker.isRunning():
-            self.export_worker.stop()
-            self.export_worker.wait()
-        if getattr(self, '_proxy_worker', None) and getattr(self._proxy_worker, 'isRunning', lambda: False)():
-            self._proxy_worker.stop()
-            self._proxy_worker.wait()
-        if hasattr(self, '_orphaned_workers'):
-            for w in self._orphaned_workers:
-                if getattr(w, 'isRunning', lambda: False)():
-                    w.stop()
-                    w.wait()
-                w.deleteLater()
-            self._orphaned_workers.clear()
-        if self.video_cap:
-            self.video_cap.release()
-            self.video_cap = None
-        if self._player is not None:
-            self._player.stop()
-        self.current_frame = None
-
     def keyPressEvent(self, event) -> None:
         if not self.video_cap:
             return super().keyPressEvent(event)
@@ -1299,6 +1272,7 @@ class VideoTab(QWidget):
         return self.canvas.zoom_level
 
     def cleanup(self) -> None:
+        self.is_playing = False
         self._play_timer.stop()
         if self._player is not None:
             self._player.stop()
@@ -1314,3 +1288,11 @@ class VideoTab(QWidget):
         if self.export_worker is not None and self.export_worker.isRunning():
             self.export_worker.stop()
             self.export_worker.wait(2000)
+        if hasattr(self, '_orphaned_workers'):
+            for w in self._orphaned_workers:
+                if getattr(w, 'isRunning', lambda: False)():
+                    w.stop()
+                    w.wait(2000)
+                w.deleteLater()
+            self._orphaned_workers.clear()
+        self.current_frame = None
