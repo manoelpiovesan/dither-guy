@@ -306,12 +306,19 @@ def palette_dither(image: Image.Image, palette: list[tuple],
     pal     = np.asarray(palette, dtype=np.float32)
     pal_lab = _get_pal_lab(pal)
     coeffs  = _COEFF_TABLES.get(method, _COEFF_TABLES["Floyd-Steinberg"])
+    if threshold != 128.0:
+        # Shift the input so a higher threshold favours darker palette entries,
+        # matching the B&W path where a higher threshold makes fewer pixels white.
+        arr = np.clip(arr + (128.0 - float(threshold)), 0, 255)
     result  = _palette_ed_vectorised(arr, pal, pal_lab, coeffs, on_device=use_gpu)
     return Image.fromarray(result, mode="RGB")
 
 
-def palette_dither_ordered(image: Image.Image, palette: list[tuple], method: str, use_gpu: bool = False) -> Image.Image:
+def palette_dither_ordered(image: Image.Image, palette: list[tuple], method: str, use_gpu: bool = False, threshold: float = 128.0) -> Image.Image:
     arr  = np.array(image.convert("RGB"), dtype=np.float32)
+    if threshold != 128.0:
+        # Same shift as palette_dither: higher threshold favours darker entries.
+        arr = np.clip(arr + (128.0 - float(threshold)), 0, 255)
     pal  = np.asarray(palette, dtype=np.float32)
     h, w = arr.shape[:2]
 
@@ -842,7 +849,7 @@ def apply_dither(
         is_ordered = method in METHOD_GROUPS.get("Ordered", [])
         
         if is_ordered:
-            result = palette_dither_ordered(rgb, palette, method=method, use_gpu=use_gpu)
+            result = palette_dither_ordered(rgb, palette, method=method, use_gpu=use_gpu, threshold=threshold)
         else:
             result = palette_dither(rgb, palette, method=method,
                                     threshold=threshold, use_gpu=use_gpu)
