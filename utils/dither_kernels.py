@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import io
 from typing import Optional
 
 import numpy as np
@@ -151,6 +152,44 @@ def apply_glow(img: Image.Image, radius: float, intensity: float) -> Image.Image
     out -= temp
     np.clip(out, 0, 255, out=out)
     return Image.fromarray(out.astype(np.uint8))
+
+def apply_chromatic_aberration(img: Image.Image, shift: float) -> Image.Image:
+    """Shift the red channel right and the blue channel left by `shift` px."""
+    s = int(round(shift))
+    if s <= 0:
+        return img
+    arr = np.array(img.convert("RGB"))
+    out = arr.copy()
+    out[:, :, 0] = np.roll(arr[:, :, 0],  s, axis=1)
+    out[:, :, 2] = np.roll(arr[:, :, 2], -s, axis=1)
+    return Image.fromarray(out)
+
+
+def apply_jpeg_glitch(img: Image.Image, amount: float) -> Image.Image:
+    """Re-compress as JPEG; amount 1-100 maps to quality 95 -> 2."""
+    if amount <= 0:
+        return img
+    quality = max(2, int(round(95 - (min(amount, 100) / 100.0) * 93)))
+    buf = io.BytesIO()
+    img.convert("RGB").save(buf, format="JPEG", quality=quality)
+    buf.seek(0)
+    return Image.open(buf).convert("RGB")
+
+
+def _apply_post_effects(img, glow_radius, glow_intensity, post_denoise,
+                        post_smooth, chroma_shift, jpeg_glitch):
+    if glow_radius > 0 and glow_intensity > 0:
+        img = apply_glow(img, glow_radius, glow_intensity)
+    if post_denoise:
+        img = _apply_denoise(img, post_denoise)
+    if post_smooth:
+        img = _apply_smooth(img, post_smooth)
+    if chroma_shift:
+        img = apply_chromatic_aberration(img, chroma_shift)
+    if jpeg_glitch:
+        img = apply_jpeg_glitch(img, jpeg_glitch)
+    return img
+
 
 # ---------------------------------------------------------------------------
 # Palette helpers
@@ -813,6 +852,8 @@ def apply_dither(
     post_denoise: int   = 0,
     post_smooth:  int   = 0,
     is_video: bool = False,
+    chroma_shift: int   = 0,
+    jpeg_glitch:  int   = 0,
 ) -> Image.Image:
     # --- pre-dither adjustments ---
     img = adjust(img, brightness, contrast, blur, sharpen)
@@ -836,6 +877,7 @@ def apply_dither(
         glow_radius = round(glow_radius * video_scale)
         pre_smooth *= video_scale
         post_smooth *= video_scale
+        chroma_shift = round(chroma_shift * video_scale)
     else:
         effective_pixel = max(1, pixel_size * (2 if preview else 1))
 
@@ -858,12 +900,8 @@ def apply_dither(
             # Never shrink: sources under 720p are previewed at their own size.
             scale=max(1.0, video_scale) if is_video else 1.0,
         )
-        if glow_radius > 0 and glow_intensity > 0:
-            result = apply_glow(result, glow_radius, glow_intensity)
-        if post_denoise:
-            result = _apply_denoise(result, post_denoise)
-        if post_smooth:
-            result = _apply_smooth(result, post_smooth)
+        result = _apply_post_effects(result, glow_radius, glow_intensity, post_denoise,
+                                     post_smooth, chroma_shift, jpeg_glitch)
         return result
 
     if not is_bw:
@@ -885,12 +923,8 @@ def apply_dither(
         data   = np.array(result)
         data   = _apply_replace_color(data, replace_color)
         result = Image.fromarray(data)
-        if glow_radius > 0 and glow_intensity > 0:
-            result = apply_glow(result, glow_radius, glow_intensity)
-        if post_denoise:
-            result = _apply_denoise(result, post_denoise)
-        if post_smooth:
-            result = _apply_smooth(result, post_smooth)
+        result = _apply_post_effects(result, glow_radius, glow_intensity, post_denoise,
+                                     post_smooth, chroma_shift, jpeg_glitch)
         return result
 
     # -- B&W path --
@@ -949,11 +983,7 @@ def apply_dither(
     data = _apply_replace_color(data, replace_color)
     img  = Image.fromarray(data)
 
-    if glow_radius > 0 and glow_intensity > 0:
-        img = apply_glow(img, glow_radius, glow_intensity)
-    if post_denoise:
-        img = _apply_denoise(img, post_denoise)
-    if post_smooth:
-        img = _apply_smooth(img, post_smooth)
+    img = _apply_post_effects(img, glow_radius, glow_intensity, post_denoise,
+                              post_smooth, chroma_shift, jpeg_glitch)
 
     return img

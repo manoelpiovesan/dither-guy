@@ -175,6 +175,8 @@ class ImageTab(QWidget):
             pre_smooth=p.get("pre_smooth", 0),
             post_denoise=p.get("post_denoise", 0),
             post_smooth=p.get("post_smooth", 0),
+            chroma_shift=p.get("chroma_shift", 0),
+            jpeg_glitch=p.get("jpeg_glitch", 0),
         )
 
     def _process_preview(self) -> None:
@@ -1179,6 +1181,8 @@ class VideoTab(QWidget):
             pre_smooth=p.get("pre_smooth", 0),
             post_denoise=p.get("post_denoise", 0),
             post_smooth=p.get("post_smooth", 0),
+            chroma_shift=p.get("chroma_shift", 0),
+            jpeg_glitch=p.get("jpeg_glitch", 0),
             include_audio=self.audio_cb.isChecked(),
         )
         self.export_worker.frame_ready.connect(

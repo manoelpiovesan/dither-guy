@@ -51,6 +51,8 @@ def batch_process(
                 pre_smooth=params.get("pre_smooth", 0),
                 post_denoise=params.get("post_denoise", 0),
                 post_smooth=params.get("post_smooth", 0),
+                chroma_shift=params.get("chroma_shift", 0),
+                jpeg_glitch=params.get("jpeg_glitch", 0),
             )
             out_path = out_dir / (fp.stem + ".png")
             result.save(out_path)

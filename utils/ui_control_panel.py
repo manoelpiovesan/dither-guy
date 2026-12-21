@@ -226,6 +226,17 @@ class ControlPanel(QWidget):
             tooltip="Smooth filter passes after dithering",
         )
         layout.addWidget(post)
+
+        fx = self._group("Glitch Effects")
+        _, self._cs_val, self.chroma_sl = make_slider(
+            fx.layout(), "RGB Shift", 0, 20, 0, "{v}px",
+            tooltip="Chromatic aberration: offsets red and blue channels",
+        )
+        _, self._jg_val, self.jpeg_sl = make_slider(
+            fx.layout(), "JPEG Glitch", 0, 100, 0, "{v}%",
+            tooltip="Re-compress as low-quality JPEG after dithering",
+        )
+        layout.addWidget(fx)
         layout.addWidget(hsep())
 
         cg = self._group("Colour")
@@ -317,6 +328,8 @@ class ControlPanel(QWidget):
             (self.glow_i_sl, self._gi_val,  "{v}%"),
             (self.post_denoise_sl, self._pod_val, "{v}"),
             (self.post_smooth_sl,  self._pos_val, "{v}"),
+            (self.chroma_sl,       self._cs_val,  "{v}px"),
+            (self.jpeg_sl,         self._jg_val,  "{v}%"),
         ]
         for sl, lbl, fmt in pairs:
             sl.valueChanged.connect(lambda v, l=lbl, f=fmt: l.setText(f.format(v=v)))
@@ -331,6 +344,7 @@ class ControlPanel(QWidget):
             (self.pre_denoise_sl, 0), (self.pre_smooth_sl, 0),
             (self.glow_r_sl, 0),   (self.glow_i_sl, 0),
             (self.post_denoise_sl, 0), (self.post_smooth_sl, 0),
+            (self.chroma_sl, 0),   (self.jpeg_sl, 0),
         ]
         for sl, v in defaults:
             sl.blockSignals(True)
@@ -427,6 +441,8 @@ class ControlPanel(QWidget):
         self._gi_val.setText(f"{self.glow_i_sl.value()}%")
         self._pod_val.setText(str(self.post_denoise_sl.value()))
         self._pos_val.setText(str(self.post_smooth_sl.value()))
+        self._cs_val.setText(f"{self.chroma_sl.value()}px")
+        self._jg_val.setText(f"{self.jpeg_sl.value()}%")
 
     def _pick_color(self) -> None:
         c = QColorDialog.getColor(QColor(*self.current_color), self, "Pick Colour")
@@ -518,7 +534,8 @@ class ControlPanel(QWidget):
             self.method_picker, self.palette_combo, self.pixel_sl, self.thresh_sl,
             self.bright_sl, self.contr_sl, self.sat_sl, self.hue_sl, self.blur_sl,
             self.sharp_sl, self.pre_denoise_sl, self.pre_smooth_sl, self.glow_r_sl,
-            self.glow_i_sl, self.post_denoise_sl, self.post_smooth_sl
+            self.glow_i_sl, self.post_denoise_sl, self.post_smooth_sl,
+            self.chroma_sl, self.jpeg_sl,
         ]
         
         for w in widgets:
@@ -540,6 +557,8 @@ class ControlPanel(QWidget):
             self.glow_i_sl.setValue(p.get("glow_intensity", 0))
             self.post_denoise_sl.setValue(p.get("post_denoise", 0))
             self.post_smooth_sl.setValue(p.get("post_smooth", 0))
+            self.chroma_sl.setValue(p.get("chroma_shift", 0))
+            self.jpeg_sl.setValue(p.get("jpeg_glitch", 0))
             self.current_color = tuple(p.get("color", (0, 255, 65)))
             self._refresh_swatch()
             
@@ -580,6 +599,8 @@ class ControlPanel(QWidget):
             "glow_intensity": self.glow_i_sl.value(),
             "post_denoise":   self.post_denoise_sl.value(),
             "post_smooth":    self.post_smooth_sl.value(),
+            "chroma_shift":   self.chroma_sl.value(),
+            "jpeg_glitch":    self.jpeg_sl.value(),
             "palette_name":   pal_name,
             "custom_palette": self._custom_palette if pal_name == "Custom" else None,
         }
