@@ -73,7 +73,8 @@ class DitherWorker(QThread):
                  palette_name="B&W", custom_palette=None,
                  saturation=1.0, hue_rotate=0,
                  pre_denoise=0, pre_smooth=0,
-                 post_denoise=0, post_smooth=0):
+                 post_denoise=0, post_smooth=0,
+                 chroma_shift=0, jpeg_glitch=0):
         super().__init__()
         self._img  = img; self._ps = pixel_size; self._t = threshold
         self._rc   = replace_color; self._m = method
@@ -89,6 +90,8 @@ class DitherWorker(QThread):
         self._prs  = pre_smooth
         self._pod  = post_denoise
         self._pos  = post_smooth
+        self._cs   = chroma_shift
+        self._jg   = jpeg_glitch
         self._stop = False; self._mutex = QMutex()
 
     def run(self):
@@ -106,6 +109,8 @@ class DitherWorker(QThread):
                 pre_smooth=self._prs,
                 post_denoise=self._pod,
                 post_smooth=self._pos,
+                chroma_shift=self._cs,
+                jpeg_glitch=self._jg,
             )
             elapsed = time.perf_counter() - t0
             self._mutex.lock()
@@ -154,6 +159,8 @@ class FrameDitherWorker(QThread):
                 pre_smooth=p.get("pre_smooth", 0),
                 post_denoise=p.get("post_denoise", 0),
                 post_smooth=p.get("post_smooth", 0),
+                chroma_shift=p.get("chroma_shift", 0),
+                jpeg_glitch=p.get("jpeg_glitch", 0),
                 is_video=self._is_video
             )
             self._mutex.lock()
@@ -172,12 +179,13 @@ class FrameDitherWorker(QThread):
 
 
 def _process_frame_worker(args):
-    img, ps, t, rc, m, br, co, bl, sh, gr, gi, pal, cpal, sa, hu, prd, prs, pod, pos = args
+    img, ps, t, rc, m, br, co, bl, sh, gr, gi, pal, cpal, sa, hu, prd, prs, pod, pos, cs, jg = args
     out = apply_dither(img, ps, t, rc, m, br, co, bl, sh, gr, gi,
                        palette_name=pal, custom_palette=cpal,
                        saturation=sa, hue_rotate=hu,
                        pre_denoise=prd, pre_smooth=prs,
                        post_denoise=pod, post_smooth=pos,
+                       chroma_shift=cs, jpeg_glitch=jg,
                        is_video=True)
     return out
 
@@ -206,6 +214,7 @@ class _VideoExportBase(QThread):
                  saturation=1.0, hue_rotate=0,
                  pre_denoise=0, pre_smooth=0,
                  post_denoise=0, post_smooth=0,
+                 chroma_shift=0, jpeg_glitch=0,
                  include_audio=True):
         super().__init__()
         self._vp   = video_path;  self._sp  = save_path
@@ -222,6 +231,8 @@ class _VideoExportBase(QThread):
         self._prs  = pre_smooth
         self._pod  = post_denoise
         self._pos  = post_smooth
+        self._cs   = chroma_shift
+        self._jg   = jpeg_glitch
         self._include_audio = include_audio
         self._stop = False; self._mutex = QMutex()
 
@@ -233,9 +244,10 @@ class _VideoExportBase(QThread):
         sa, hu         = self._sa, self._hu
         prd, prs       = self._prd, self._prs
         pod, pos       = self._pod, self._pos
+        cs, jg         = self._cs, self._jg
         return [
             (f, ps, t, rc, m, br, co, bl, sh, gr, gi,
-             pal, cpal, sa, hu, prd, prs, pod, pos)
+             pal, cpal, sa, hu, prd, prs, pod, pos, cs, jg)
             for f in frames
         ]
 
